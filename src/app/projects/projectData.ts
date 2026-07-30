@@ -58,24 +58,21 @@ export const projects: PortfolioProject[] = [
         id: 'overview',
         title: 'Overview',
         body: [
-          'The editor accepts a GLB and places it inside a focused directing workspace. Scene, look, and camera controls stay close to the model, so visual decisions remain immediate.',
-          'Projects and the last imported model are stored in the browser, while the art direction and timeline can be exported as JSON.',
+          'Import a GLB and direct its scene, look, and camera from one workspace. The current project and model stay in the browser, while the art direction and timeline can be exported as JSON.',
         ],
       },
       {
         id: 'direction',
         title: 'Direction',
         body: [
-          'Each shot stores its camera position, target, lens, depth of field, hold time, transition, and easing. Shots can be reordered, duplicated, and played as one continuous sequence.',
-          'A dedicated preview turns that sequence into a scroll-driven experience, connecting editorial copy with the movement of the 3D camera.',
+          'Each shot stores its camera, lens, focus, timing, and transition. Shots can be reordered, played as a sequence, and previewed as a scroll-driven web experience.',
         ],
       },
       {
         id: 'implementation',
         title: 'Implementation',
         body: [
-          'Tresdé is built with React, TypeScript, Vite, Three.js, React Three Fiber, Drei, and post-processing effects.',
-          'The camera system interpolates position, target, and optics between shots, with focal lengths from 18 to 135 mm and focus modes for the shot target, a selected 3D point, or a manual distance.',
+          'Built with React, TypeScript, Vite, Three.js, React Three Fiber, Drei, and post-processing. The camera system interpolates position, target, and optics, with 18–135 mm lenses and three focus modes.',
         ],
       },
     ],
