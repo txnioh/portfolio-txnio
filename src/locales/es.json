@@ -157,6 +157,7 @@
         }
     },
     "projectDescriptions": {
+        "Tresdé": "Editor 3D local para importar modelos GLB, dirigir planos de cámara y convertirlos en experiencias web controladas por scroll.",
         "txniOS": "Simulación interactiva de Mac OS 7 con ventanas funcionales y la estética clásica del sistema.",
         "Minder": "Una app para subir imágenes, comentarios y proyectos utilizando Firebase, React, TypeScript, Next.js y autenticación de Google."
     }

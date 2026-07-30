@@ -1137,6 +1137,12 @@ html, body {
   -webkit-user-drag: none;
 }
 
+.minimal-project-preview-media.is-contain,
+.minimal-article-shot-image.is-contain {
+  object-fit: contain;
+  background: #0b0e0b;
+}
+
 .minimal-project-preview span {
   padding: 14px;
   color: rgba(0, 0, 0, 0.32);

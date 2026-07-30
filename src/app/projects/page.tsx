@@ -25,6 +25,14 @@ interface Project {
 
 const projects: Project[] = [
   {
+    id: 10,
+    title: "Tresdé",
+    description: "", // Will be populated from translations
+    githubUrl: "https://github.com/txnioh/tresde",
+    demoUrl: "https://github.com/txnioh/tresde/tree/codex/tresde-studio",
+    imagePath: "/projects-img/project-tresde-studio.png"
+  },
+  {
     id: 9,
     title: "txniOS",
     description: "", // Will be populated from translations

@@ -14,6 +14,7 @@ export type ProjectMedia = {
   src: string;
   alt: string;
   format?: 'image' | 'gif';
+  fit?: 'cover' | 'contain';
 };
 
 export type PortfolioProject = {
@@ -22,6 +23,8 @@ export type PortfolioProject = {
   title: string;
   date: string;
   href: string;
+  linkLabel?: string;
+  visitBody?: string;
   summary: string;
   intro: string;
   previewImage?: ProjectMedia;
@@ -32,6 +35,80 @@ export type PortfolioProject = {
 export const projectGroups = ['apps'];
 
 export const projects: PortfolioProject[] = [
+  {
+    slug: 'tresde',
+    group: 'apps',
+    title: 'Tresdé',
+    date: '2026',
+    href: 'https://github.com/txnioh/tresde/tree/codex/tresde-studio',
+    linkLabel: 'View source on GitHub',
+    visitBody:
+      'Tresdé currently runs as a local editor. The working branch and source are available on GitHub.',
+    summary:
+      'A local 3D storytelling editor that turns GLB models into camera-led, scroll-driven web experiences.',
+    intro:
+      'Tresdé brings scene direction, camera choreography, texture repair, and a timeline into one browser workspace. The idea is to shape a 3D model into a paced visual story without jumping between specialist tools.',
+    previewImage: {
+      src: '/projects-img/project-tresde-studio.png',
+      alt: 'Tresdé editor with a 3D model, scene controls, and a shot timeline.',
+      fit: 'contain',
+    },
+    sections: [
+      {
+        id: 'overview',
+        title: 'Overview',
+        body: [
+          'The editor accepts a GLB and places it inside a focused directing workspace. Scene, look, and camera controls stay close to the model, so visual decisions remain immediate.',
+          'Projects and the last imported model are stored in the browser, while the art direction and timeline can be exported as JSON.',
+        ],
+      },
+      {
+        id: 'direction',
+        title: 'Direction',
+        body: [
+          'Each shot stores its camera position, target, lens, depth of field, hold time, transition, and easing. Shots can be reordered, duplicated, and played as one continuous sequence.',
+          'A dedicated preview turns that sequence into a scroll-driven experience, connecting editorial copy with the movement of the 3D camera.',
+        ],
+      },
+      {
+        id: 'implementation',
+        title: 'Implementation',
+        body: [
+          'Tresdé is built with React, TypeScript, Vite, Three.js, React Three Fiber, Drei, and post-processing effects.',
+          'The camera system interpolates position, target, and optics between shots, with focal lengths from 18 to 135 mm and focus modes for the shot target, a selected 3D point, or a manual distance.',
+        ],
+      },
+    ],
+    shots: [
+      {
+        label: 'Directing workspace',
+        description: 'Model viewport, scene controls, and shot timeline in one editor.',
+        media: {
+          src: '/projects-img/project-tresde-studio.png',
+          alt: 'Full Tresdé directing workspace with a 3D figure and timeline.',
+          fit: 'contain',
+        },
+      },
+      {
+        label: 'Camera study',
+        description: 'A close composition testing lens, focus, and depth of field.',
+        media: {
+          src: '/projects-img/project-tresde-camera.png',
+          alt: 'Close 3D portrait rendered inside Tresdé.',
+          fit: 'contain',
+        },
+      },
+      {
+        label: 'Story output',
+        description: 'A directed 3D scene presented as a visual web experience.',
+        media: {
+          src: '/projects-img/project-tresde-story.png',
+          alt: 'Purple 3D figure moving through a green wireframe landscape.',
+          fit: 'contain',
+        },
+      },
+    ],
+  },
   {
     slug: 'txnios',
     group: 'apps',

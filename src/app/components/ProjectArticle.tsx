@@ -124,7 +124,7 @@ export default function ProjectArticle({ project }: ProjectArticleProps) {
           >
             {project.previewImage ? (
               <Image
-                className="minimal-project-preview-media"
+                className={`minimal-project-preview-media${project.previewImage.fit === 'contain' ? ' is-contain' : ''}`}
                 src={project.previewImage.src}
                 alt={project.previewImage.alt}
                 fill
@@ -162,7 +162,7 @@ export default function ProjectArticle({ project }: ProjectArticleProps) {
                   <div className={shot.media ? 'has-media' : undefined}>
                     {shot.media ? (
                       <Image
-                        className="minimal-article-shot-image"
+                        className={`minimal-article-shot-image${shot.media.fit === 'contain' ? ' is-contain' : ''}`}
                         src={shot.media.src}
                         alt={shot.media.alt}
                         fill
@@ -186,8 +186,8 @@ export default function ProjectArticle({ project }: ProjectArticleProps) {
           <section id="visit">
             <h2 className="minimal-reveal-line">Visit</h2>
             <p className="minimal-reveal-line">
-              The explanation stays here so the project can be understood first.
-              The live version is still available separately.
+              {project.visitBody ??
+                'The explanation stays here so the project can be understood first. The live version is still available separately.'}
             </p>
             <p className="minimal-reveal-line">
               <a
@@ -196,7 +196,7 @@ export default function ProjectArticle({ project }: ProjectArticleProps) {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Open live project
+                {project.linkLabel ?? 'Open live project'}
               </a>
             </p>
           </section>
