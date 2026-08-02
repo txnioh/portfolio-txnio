@@ -5,6 +5,7 @@ import LocalTime from './components/LocalTime';
 import PageEnter from './components/PageEnter';
 import ProjectShowcase from './components/ProjectShowcase';
 import { VinylPlayer } from './components/VinylPlayer';
+import { formatUpdatedAt, getLatestCommit } from '../lib/buildInfo';
 
 function ExternalLink({
   href,
@@ -26,6 +27,8 @@ function ExternalLink({
 }
 
 export default function Home() {
+  const latestCommit = getLatestCommit();
+
   return (
     <main className="minimal-portfolio-page">
       <PageEnter className="minimal-portfolio-shell">
@@ -33,8 +36,12 @@ export default function Home() {
           <article className="minimal-article">
             <header>
               <h1 className="minimal-reveal-line">Antonio J. Gonzalez</h1>
-              <time className="minimal-reveal-line" dateTime="2026-07-02">
-                Updated Jul 2, 2026
+              <time
+                className="minimal-reveal-line"
+                dateTime={latestCommit.date.toISOString()}
+              >
+                Updated {formatUpdatedAt(latestCommit.date)} · {latestCommit.hash}{' '}
+                {latestCommit.message}
               </time>
             </header>
 
