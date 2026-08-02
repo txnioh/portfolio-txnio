@@ -40,10 +40,9 @@ export const projects: PortfolioProject[] = [
     group: 'apps',
     title: 'Tresdé',
     date: '2026',
-    href: 'https://github.com/txnioh/tresde/tree/codex/tresde-studio',
-    linkLabel: 'View source on GitHub',
-    visitBody:
-      'Tresdé currently runs as a local editor. The working branch and source are available on GitHub.',
+    href: 'https://tresde.txnio.com',
+    linkLabel: 'Enter Tresdé',
+    visitBody: 'Open the live Tresdé editor.',
     summary:
       'A local 3D storytelling editor that turns GLB models into camera-led, scroll-driven web experiences.',
     intro:

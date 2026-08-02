@@ -29,7 +29,7 @@ const projects: Project[] = [
     title: "Tresdé",
     description: "", // Will be populated from translations
     githubUrl: "https://github.com/txnioh/tresde",
-    demoUrl: "https://github.com/txnioh/tresde/tree/codex/tresde-studio",
+    demoUrl: "https://tresde.txnio.com",
     imagePath: "/projects-img/project-tresde-studio.png"
   },
   {
