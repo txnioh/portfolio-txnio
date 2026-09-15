@@ -11,6 +11,13 @@ import {
   useState,
 } from 'react';
 import { audioTracks, type AudioTrack } from '../music';
+import {
+  canPreloadAudio,
+  getBufferedAhead,
+  getBufferedPercent,
+  TrackAudioPool,
+  type AudioConnection,
+} from '../audio/trackAudioPool';
 
 type AudioLoadState = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -32,22 +39,14 @@ interface GlobalAudioPlayerContextValue {
 
 const GlobalAudioPlayerContext = createContext<GlobalAudioPlayerContextValue | null>(null);
 
-function getBufferedPercent(audio: HTMLAudioElement) {
-  if (!Number.isFinite(audio.duration) || audio.duration <= 0 || audio.buffered.length === 0) {
-    return 0;
-  }
-
-  let bufferedEnd = 0;
-  for (let index = 0; index < audio.buffered.length; index += 1) {
-    bufferedEnd = Math.max(bufferedEnd, audio.buffered.end(index));
-  }
-
-  return Math.min((bufferedEnd / audio.duration) * 100, 100);
+function allowSpeculativeAudio() {
+  const connection = (navigator as Navigator & { connection?: AudioConnection }).connection;
+  return document.visibilityState !== 'hidden' && canPreloadAudio(connection);
 }
 
 export function GlobalAudioPlayerProvider({ children }: { children: ReactNode }) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const activeTrackIndexRef = useRef(0);
+  const poolRef = useRef<TrackAudioPool | null>(null);
+  const playRequestRef = useRef(0);
   const [activeTrackIndex, setActiveTrackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -58,156 +57,168 @@ export function GlobalAudioPlayerProvider({ children }: { children: ReactNode })
 
   const activeTrack = audioTracks[activeTrackIndex] ?? audioTracks[0];
 
-  const updateBuffered = useCallback((audio: HTMLAudioElement) => {
-    setBufferedPercent(getBufferedPercent(audio));
+  const startPlayback = useCallback((audio: HTMLAudioElement) => {
+    const request = ++playRequestRef.current;
+    audio.preload = 'auto';
+    // A failed source can be explicitly retried without resetting healthy audio.
+    if (audio.error) audio.load();
+    setError(null);
+    setLoadState(audio.readyState >= 3 ? 'ready' : 'loading');
+
+    // Keep play() in the user gesture; never wait for canplaythrough or fetch a
+    // complete Blob before playback. Native audio progressively streams the MP3.
+    void audio.play().catch((reason: unknown) => {
+      if (request !== playRequestRef.current || poolRef.current?.currentAudio !== audio) return;
+      if (reason instanceof DOMException && reason.name === 'AbortError') return;
+      setIsPlaying(false);
+      setLoadState('error');
+      setError('Playback could not start. Try pressing play again.');
+    });
   }, []);
 
   const loadTrack = useCallback((index: number, autoplay: boolean) => {
-    const track = audioTracks[index];
-    const audio = audioRef.current;
-    if (!track || !audio) return;
+    const pool = poolRef.current;
+    if (!pool || !Number.isInteger(index) || !audioTracks[index]) return;
 
-    activeTrackIndexRef.current = index;
+    // Invalidate an earlier play promise before releasing its media element.
+    playRequestRef.current += 1;
+    const audio = pool.activate(index, autoplay || allowSpeculativeAudio() ? 'auto' : 'metadata');
+    if (!audio) return;
+
     setActiveTrackIndex(index);
-    setCurrentTime(0);
-    setDuration(0);
-    setBufferedPercent(0);
+    setIsPlaying(false);
+    setCurrentTime(audio.currentTime);
+    setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
+    setBufferedPercent(getBufferedPercent(audio));
     setError(null);
-    setLoadState('loading');
-
-    audio.pause();
-    audio.src = track.src;
-    audio.load();
-
-    if (autoplay) {
-      void audio.play().catch(() => {
-        setIsPlaying(false);
-        setLoadState('error');
-        setError('Playback could not start. Try pressing play again.');
-      });
-    }
-  }, []);
+    setLoadState(audio.readyState >= 3 ? 'ready' : 'loading');
+    if (autoplay) startPlayback(audio);
+  }, [startPlayback]);
 
   useEffect(() => {
-    const audio = new Audio();
-    audio.preload = 'metadata';
-    audioRef.current = audio;
-
-    const handleLoadStart = () => {
-      setLoadState('loading');
-      setError(null);
-    };
-    const handleLoadedMetadata = () => {
-      setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
-      setCurrentTime(audio.currentTime);
-      updateBuffered(audio);
-    };
-    const handleCanPlay = () => {
-      setLoadState('ready');
-      updateBuffered(audio);
-    };
-    const handleProgress = () => updateBuffered(audio);
-    const handleTimeUpdate = () => {
-      setCurrentTime(audio.currentTime);
-      updateBuffered(audio);
-    };
-    const handlePlaying = () => {
-      setIsPlaying(true);
-      setLoadState('ready');
-    };
-    const handlePause = () => setIsPlaying(false);
-    const handleWaiting = () => {
-      if (!audio.paused) setLoadState('loading');
-    };
-    const handleEnded = () => {
-      setIsPlaying(false);
-      setCurrentTime(audio.duration);
-    };
-    const handleError = () => {
-      setIsPlaying(false);
-      setLoadState('error');
-      setError('This track could not be loaded.');
-    };
-
-    audio.addEventListener('loadstart', handleLoadStart);
-    audio.addEventListener('loadedmetadata', handleLoadedMetadata);
-    audio.addEventListener('durationchange', handleLoadedMetadata);
-    audio.addEventListener('canplay', handleCanPlay);
-    audio.addEventListener('progress', handleProgress);
-    audio.addEventListener('timeupdate', handleTimeUpdate);
-    audio.addEventListener('playing', handlePlaying);
-    audio.addEventListener('pause', handlePause);
-    audio.addEventListener('waiting', handleWaiting);
-    audio.addEventListener('stalled', handleWaiting);
-    audio.addEventListener('ended', handleEnded);
-    audio.addEventListener('error', handleError);
-
+    const pool = new TrackAudioPool(audioTracks.map((track) => track.src), {
+      connect: (audio) => {
+        const isCurrent = () => poolRef.current?.currentAudio === audio;
+        const prepareNext = () => {
+          if (!isCurrent() || audio.paused || audio.readyState < 3 || !allowSpeculativeAudio()) return;
+          if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+          // Give the playing track priority. Only warm one next track once at
+          // least 20 seconds (or all remaining audio) is contiguous and buffered.
+          const remaining = Math.max(0, audio.duration - audio.currentTime);
+          if (getBufferedAhead(audio) < Math.min(20, remaining)) return;
+          pool.prepare((pool.currentIndex + 1) % audioTracks.length);
+        };
+        const updateBuffered = () => {
+          if (!isCurrent()) return;
+          setBufferedPercent(getBufferedPercent(audio));
+          prepareNext();
+        };
+        const handleLoadStart = () => {
+          if (!isCurrent()) return;
+          setLoadState('loading');
+          setError(null);
+        };
+        const handleLoadedMetadata = () => {
+          if (!isCurrent()) return;
+          setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
+          setCurrentTime(audio.currentTime);
+          updateBuffered();
+        };
+        const handleCanPlay = () => {
+          if (!isCurrent()) return;
+          setLoadState('ready');
+          updateBuffered();
+        };
+        const handleTimeUpdate = () => {
+          if (!isCurrent()) return;
+          setCurrentTime(audio.currentTime);
+          updateBuffered();
+        };
+        const handlePlaying = () => {
+          if (!isCurrent()) return;
+          setIsPlaying(true);
+          setLoadState('ready');
+          prepareNext();
+        };
+        const handlePause = () => {
+          if (isCurrent()) setIsPlaying(false);
+        };
+        const handleWaiting = () => {
+          if (!isCurrent() || audio.paused) return;
+          // Speculative traffic must not compete with a buffering current track.
+          if (getBufferedAhead(audio) < 5) pool.clearPrepared();
+          setLoadState('loading');
+        };
+        const handleEnded = () => {
+          if (!isCurrent()) return;
+          setIsPlaying(false);
+          setCurrentTime(Number.isFinite(audio.duration) ? audio.duration : 0);
+        };
+        const handleError = () => {
+          if (!isCurrent()) return;
+          setIsPlaying(false);
+          setLoadState('error');
+          setError('This track could not be loaded.');
+        };
+        const listeners: [string, EventListener][] = [
+          ['loadstart', handleLoadStart],
+          ['loadedmetadata', handleLoadedMetadata],
+          ['durationchange', handleLoadedMetadata],
+          ['canplay', handleCanPlay],
+          ['progress', updateBuffered],
+          ['timeupdate', handleTimeUpdate],
+          ['playing', handlePlaying],
+          ['pause', handlePause],
+          ['waiting', handleWaiting],
+          ['stalled', handleWaiting],
+          ['ended', handleEnded],
+          ['error', handleError],
+        ];
+        for (const [event, listener] of listeners) audio.addEventListener(event, listener);
+        return () => {
+          for (const [event, listener] of listeners) audio.removeEventListener(event, listener);
+        };
+      },
+    });
+    poolRef.current = pool;
     loadTrack(0, false);
 
     return () => {
-      audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
-      audio.removeEventListener('loadstart', handleLoadStart);
-      audio.removeEventListener('loadedmetadata', handleLoadedMetadata);
-      audio.removeEventListener('durationchange', handleLoadedMetadata);
-      audio.removeEventListener('canplay', handleCanPlay);
-      audio.removeEventListener('progress', handleProgress);
-      audio.removeEventListener('timeupdate', handleTimeUpdate);
-      audio.removeEventListener('playing', handlePlaying);
-      audio.removeEventListener('pause', handlePause);
-      audio.removeEventListener('waiting', handleWaiting);
-      audio.removeEventListener('stalled', handleWaiting);
-      audio.removeEventListener('ended', handleEnded);
-      audio.removeEventListener('error', handleError);
-      audioRef.current = null;
+      playRequestRef.current += 1;
+      poolRef.current = null;
+      pool.dispose();
     };
-  }, [loadTrack, updateBuffered]);
+  }, [loadTrack]);
 
   const togglePlayback = useCallback(() => {
-    const audio = audioRef.current;
+    const audio = poolRef.current?.currentAudio;
     if (!audio) return;
-
     if (audio.paused) {
-      setLoadState('loading');
-      setError(null);
-      void audio.play().catch(() => {
-        setIsPlaying(false);
-        setLoadState('error');
-        setError('Playback could not start. Try pressing play again.');
-      });
-      return;
+      startPlayback(audio);
+    } else {
+      playRequestRef.current += 1;
+      audio.pause();
+      setIsPlaying(false);
+      setLoadState(audio.readyState >= 3 ? 'ready' : 'idle');
     }
-
-    audio.pause();
-  }, []);
+  }, [startPlayback]);
 
   const seekTo = useCallback((seconds: number) => {
-    const audio = audioRef.current;
-    if (!audio || !Number.isFinite(audio.duration)) return;
-
+    const audio = poolRef.current?.currentAudio;
+    if (!audio || !Number.isFinite(seconds) || !Number.isFinite(audio.duration)) return;
     audio.currentTime = Math.min(Math.max(seconds, 0), audio.duration);
     setCurrentTime(audio.currentTime);
   }, []);
 
   const selectTrack = useCallback((index: number) => {
-    if (!audioTracks[index]) return;
-
-    const audio = audioRef.current;
-    if (index === activeTrackIndexRef.current && audio) {
-      if (audio.paused) {
-        setLoadState('loading');
-        setError(null);
-        void audio.play().catch(() => {
-          setLoadState('error');
-          setError('Playback could not start. Try pressing play again.');
-        });
-      }
+    const pool = poolRef.current;
+    if (!pool || !Number.isInteger(index) || !audioTracks[index]) return;
+    if (index === pool.currentIndex && pool.currentAudio) {
+      if (pool.currentAudio.paused) startPlayback(pool.currentAudio);
       return;
     }
-
     loadTrack(index, true);
-  }, [loadTrack]);
+  }, [loadTrack, startPlayback]);
 
   const contextValue = useMemo(() => ({
     isPlaying,
@@ -224,17 +235,8 @@ export function GlobalAudioPlayerProvider({ children }: { children: ReactNode })
     seekTo,
     selectTrack,
   }), [
-    activeTrack,
-    activeTrackIndex,
-    bufferedPercent,
-    currentTime,
-    duration,
-    error,
-    isPlaying,
-    loadState,
-    seekTo,
-    selectTrack,
-    togglePlayback,
+    activeTrack, activeTrackIndex, bufferedPercent, currentTime, duration, error,
+    isPlaying, loadState, seekTo, selectTrack, togglePlayback,
   ]);
 
   return (
@@ -246,8 +248,6 @@ export function GlobalAudioPlayerProvider({ children }: { children: ReactNode })
 
 export function useGlobalAudioPlayer() {
   const context = useContext(GlobalAudioPlayerContext);
-  if (!context) {
-    throw new Error('useGlobalAudioPlayer must be used within GlobalAudioPlayerProvider');
-  }
+  if (!context) throw new Error('useGlobalAudioPlayer must be used within GlobalAudioPlayerProvider');
   return context;
 }
